@@ -151,7 +151,7 @@ fun EbookAppTheme(
 
     MaterialTheme(
         colorScheme = colorScheme,
-        typography = AppTypography,
+        typography = appTypography(com.nocap.app.core.localization.AppLanguageManager.selected(context).languageTag),
         content = content
     )
 }

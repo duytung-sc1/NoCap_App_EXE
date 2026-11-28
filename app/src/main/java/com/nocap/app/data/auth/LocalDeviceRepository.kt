@@ -13,7 +13,7 @@ class LocalDeviceRepository(
     private val devicePreferencesDataStore: DevicePreferencesDataStore,
     tokenProvider: AuthTokenProvider,
     private val baseUrl: String = BuildConfig.BACKEND_BASE_URL,
-    private val appVersion: String = "1.0.0"
+    private val appVersion: String = BuildConfig.VERSION_NAME
 ) : DeviceRepository {
 
     private val httpClient = AuthenticatedHttpClient(tokenProvider)
@@ -48,12 +48,13 @@ class LocalDeviceRepository(
         }
     }
 
-    override suspend fun unregisterDevice(): Result<Unit> = withContext(Dispatchers.IO) {
+    override suspend fun unregisterDevice(expectedUserId: String?): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             val installationId = getInstallationId()
             val response = httpClient.execute(
                 url = "$baseUrl/api/v1/devices/$installationId",
-                method = "DELETE"
+                method = "DELETE",
+                expectedProfile = expectedUserId?.let { "ACCOUNT:$it" }
             )
             response.use {
                 if (!it.isSuccessful && it.code != 404) {

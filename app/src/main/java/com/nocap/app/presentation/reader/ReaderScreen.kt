@@ -5,6 +5,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 
 import android.app.Activity
+import android.app.ActivityManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -136,11 +137,13 @@ import com.nocap.app.core.datastore.ReaderTheme
 import com.nocap.app.domain.model.Bookmark
 import com.nocap.app.domain.model.PublicationFormat
 import com.nocap.app.domain.model.TocItem
+import com.github.barteksc.pdfviewer.PDFView
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import org.json.JSONObject
 import org.readium.adapter.pdfium.navigator.PdfiumEngineProvider
+import org.readium.adapter.pdfium.navigator.PdfiumDocumentFragment
 import org.readium.r2.navigator.DecorableNavigator
 import org.readium.r2.navigator.Decoration
 import org.readium.r2.navigator.SelectableNavigator
@@ -282,7 +285,7 @@ fun ReaderScreen(
     }
 
     LaunchedEffect(preferences, navigatorFragment) {
-        (navigatorFragment as? EpubNavigatorFragment)?.submitPreferences(preferences.toReadiumPreferences())
+        (navigatorFragment as? EpubNavigatorFragment)?.submitPreferences(preferences.toReadiumPreferences((uiState as? ReaderUiState.Ready)?.contentLanguage))
     }
 
     DisposableEffect(navigatorFragment) {
@@ -564,7 +567,7 @@ fun ReaderScreen(
                             bookId = bookId,
                             publication = state.publication,
                             initialLocator = state.initialLocator,
-                            initialPreferences = preferences.toReadiumPreferences(),
+                            initialPreferences = preferences.toReadiumPreferences(state.contentLanguage),
                             customFonts = customFonts,
                             onNavigatorReady = { nav ->
                                 navigatorFragment = nav
@@ -777,6 +780,7 @@ fun ReaderScreen(
                     Text("Chọn màu tô sáng:", style = MaterialTheme.typography.labelMedium)
                     ColorPickerRow(selectedColor = selectedColor, onColorSelected = { selectedColor = it })
                     TextField(
+                        textStyle = com.nocap.app.core.designsystem.languageInputTextStyle(noteText),
                         value = noteText,
                         onValueChange = { noteText = it },
                         placeholder = { Text("Nhập nội dung ghi chú...") },
@@ -823,7 +827,7 @@ fun ReaderScreen(
             text = {
                 Text(
                     pdfExtractionError
-                        ?: "Tài liệu PDF này ở dạng scan hoặc ảnh và không chứa lớp văn bản số. NoCap tôn trọng tính nguyên bản của tài liệu và không giả lập nhận dạng ký tự (OCR)."
+                        ?: "Không tìm thấy lớp văn bản trên trang này. Trang scan hoặc ảnh vẫn đọc được; hãy dùng hai ngón tay để phóng to. Chọn chữ và tìm kiếm cần lớp văn bản hoặc OCR, hiện chưa có trên ứng dụng."
                 )
             },
             confirmButton = {
@@ -851,6 +855,7 @@ fun ReaderScreen(
                 ) {
                     Text("Văn bản trích dẫn:", style = MaterialTheme.typography.labelMedium)
                     TextField(
+                        textStyle = com.nocap.app.core.designsystem.languageInputTextStyle(selectedSnippet),
                         value = selectedSnippet,
                         onValueChange = { selectedSnippet = it },
                         modifier = Modifier.fillMaxWidth(),
@@ -859,6 +864,7 @@ fun ReaderScreen(
                     Text("Màu tô sáng:", style = MaterialTheme.typography.labelMedium)
                     ColorPickerRow(selectedColor = selectedColor, onColorSelected = { selectedColor = it })
                     TextField(
+                        textStyle = com.nocap.app.core.designsystem.languageInputTextStyle(noteText),
                         value = noteText,
                         onValueChange = { noteText = it },
                         placeholder = { Text("Thêm ghi chú (tùy chọn)...") },
@@ -1018,6 +1024,7 @@ fun ReaderScreen(
                         }
                     }
                     TextField(
+                        textStyle = com.nocap.app.core.designsystem.languageInputTextStyle(noteText),
                         value = noteText,
                         onValueChange = { noteText = it },
                         placeholder = { Text("Nội dung ghi chú...") },
@@ -1203,6 +1210,7 @@ fun InBookSearchSheetContent(
             }
         } else {
             TextField(
+                textStyle = com.nocap.app.core.designsystem.languageInputTextStyle(query),
                 value = query,
                 onValueChange = onQueryChange,
                 placeholder = { Text("Nhập từ khóa tìm kiếm...") },
@@ -1582,10 +1590,16 @@ fun EpubNavigatorContainer(
                 id = containerId
                 if (activity != null) {
                     val factory = EpubNavigatorFactory(publication)
-                    val fontsDir = File(com.nocap.app.data.sync.Profiles.files(ctx), "custom_fonts")
-                    val servedPaths = listOfNotNull(
-                        if (fontsDir.exists()) fontsDir.absolutePath else null
+                    val fontsDir = File(ctx.cacheDir, "nocap-language-fonts").apply { mkdirs() }
+                    val languageFonts = listOf(
+                        Triple("NoCap Vietnamese Sans", com.nocap.app.R.font.be_vietnam_pro_regular, "vietnamese.ttf"),
+                        Triple("NoCap English Sans", com.nocap.app.R.font.plus_jakarta_sans_regular, "english.ttf")
                     )
+                    languageFonts.forEach { (_, resource, name) ->
+                        val file = File(fontsDir, name)
+                        if (!file.exists()) ctx.resources.openRawResource(resource).use { input -> file.outputStream().use { input.copyTo(it) } }
+                    }
+                    val servedPaths = listOf(fontsDir.absolutePath)
 
                     var fragmentInstance: EpubNavigatorFragment? = null
 
@@ -1627,13 +1641,9 @@ fun EpubNavigatorContainer(
                         }
                     )
 
-                    for (font in customFonts) {
-                        runCatching {
-                            config.addFontFamilyDeclaration(FontFamily(font.fontFamily)) {
-                                addFontFace {
-                                    addSource(File(com.nocap.app.data.sync.Profiles.files(ctx), "custom_fonts/" + font.fileName).absolutePath, false)
-                                }
-                            }
+                    languageFonts.forEach { (family, _, name) ->
+                        config.addFontFamilyDeclaration(FontFamily(family)) {
+                            addFontFace { addSource(File(fontsDir, name).absolutePath, false) }
                         }
                     }
 
@@ -1686,7 +1696,7 @@ fun PdfNavigatorContainer(
     val activity = LocalContext.current as? FragmentActivity
     val containerId = remember(bookId) { View.generateViewId() }
 
-    DisposableEffect(bookId) {
+    DisposableEffect(activity, bookId) {
         onDispose {
             activity?.let { act ->
                 val existing = act.supportFragmentManager.findFragmentByTag("pdf_navigator_$bookId")
@@ -1707,7 +1717,23 @@ fun PdfNavigatorContainer(
                 if (activity != null) {
                     val factory = PdfNavigatorFactory(
                         publication = publication,
-                        pdfEngineProvider = PdfiumEngineProvider()
+                        pdfEngineProvider = PdfiumEngineProvider(listener = object : PdfiumEngineProvider.Listener {
+                            override fun onConfigurePdfView(configurator: PDFView.Configurator) {
+                                // This callback runs immediately before Readium calls
+                                // Configurator.load(). Find only this book's document
+                                // view and set the bitmap format before any tile renders.
+                                fun findPdfView(fragment: Fragment): PDFView? {
+                                    if (fragment is PdfiumDocumentFragment) return fragment.view as? PDFView
+                                    return fragment.childFragmentManager.fragments.firstNotNullOfOrNull(::findPdfView)
+                                }
+                                val owner = activity.supportFragmentManager.findFragmentByTag("pdf_navigator_$bookId")
+                                val pdfView = owner?.let(::findPdfView) ?: return
+                                val memory = ctx.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+                                if (memory != null && !memory.isLowRamDevice && memory.memoryClass >= 192) {
+                                    pdfView.useBestQuality(true)
+                                }
+                            }
+                        })
                     )
                     activity.supportFragmentManager.fragmentFactory = factory.createFragmentFactory(
                         initialLocator = initialLocator
@@ -1902,62 +1928,8 @@ fun ReaderSettingsSheetContent(
 
         if (format != PublicationFormat.PDF) {
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Phông chữ", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                    TextButton(onClick = onAddCustomFontClick) {
-                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Thêm phông (.ttf/.otf)")
-                    }
-                }
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    item {
-                        FilterChip(
-                            selected = preferences.fontFamily == ReaderFontFamily.SYSTEM_DEFAULT,
-                            onClick = { onUpdateFontFamily(ReaderFontFamily.SYSTEM_DEFAULT, null) },
-                            label = { Text("Mặc định") }
-                        )
-                    }
-                    item {
-                        FilterChip(
-                            selected = preferences.fontFamily == ReaderFontFamily.SERIF,
-                            onClick = { onUpdateFontFamily(ReaderFontFamily.SERIF, null) },
-                            label = { Text("Có chân") }
-                        )
-                    }
-                    item {
-                        FilterChip(
-                            selected = preferences.fontFamily == ReaderFontFamily.SANS_SERIF,
-                            onClick = { onUpdateFontFamily(ReaderFontFamily.SANS_SERIF, null) },
-                            label = { Text("Không chân") }
-                        )
-                    }
-                    item {
-                        FilterChip(
-                            selected = preferences.fontFamily == ReaderFontFamily.LORA,
-                            onClick = { onUpdateFontFamily(ReaderFontFamily.LORA, null) },
-                            label = { Text("Lora") }
-                        )
-                    }
-                    item {
-                        FilterChip(
-                            selected = preferences.fontFamily == ReaderFontFamily.ROBOTO,
-                            onClick = { onUpdateFontFamily(ReaderFontFamily.ROBOTO, null) },
-                            label = { Text("Roboto") }
-                        )
-                    }
-                    items(customFonts) { font ->
-                        FilterChip(
-                            selected = preferences.fontFamily == ReaderFontFamily.CUSTOM && preferences.customFontName == font.fontFamily,
-                            onClick = { onUpdateFontFamily(ReaderFontFamily.CUSTOM, font.fontFamily) },
-                            label = { Text(font.fontFamily) }
-                        )
-                    }
-                }
+                Text("Phông chữ", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text("Tiếng Việt: Be Vietnam Pro · English: Plus Jakarta Sans", style = MaterialTheme.typography.bodyMedium)
             }
 
             item {

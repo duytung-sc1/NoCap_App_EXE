@@ -95,6 +95,7 @@ fun DiscoverScreen(
                 )
             ) {
                 TextField(
+                    textStyle = com.nocap.app.core.designsystem.languageInputTextStyle(discoverState.searchQuery),
                     value = discoverState.searchQuery,
                     onValueChange = viewModel::onSearchQueryChange,
                     placeholder = {

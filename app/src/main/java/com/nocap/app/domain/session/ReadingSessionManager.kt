@@ -76,7 +76,7 @@ class ReadingSessionManager(
 
         if (duration < MIN_SESSION_DURATION_MS) {
             // Accidental open/exit; discard
-            readingSessionDao.deleteSession(sessionId)
+            readingSessionDao.discardOpenSession(sessionId)
             return
         }
 
@@ -111,7 +111,7 @@ class ReadingSessionManager(
             val rawDuration = now - session.startedAt
             val cappedDuration = minOf(rawDuration, MAX_RECOVERED_SESSION_MS)
             if (cappedDuration < MIN_SESSION_DURATION_MS) {
-                readingSessionDao.deleteSession(session.id)
+                readingSessionDao.discardOpenSession(session.id)
             } else {
                 readingSessionDao.finalizeSession(
                     sessionId = session.id,

@@ -133,6 +133,9 @@ class MyLibraryViewModel(
         )
 
     private val allLibraryBooks: Flow<List<LibraryBook>> = libraryRepository.observeLibraryBooks()
+    val folderBooks: StateFlow<List<LibraryBook>> = allLibraryBooks.stateIn(
+        viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList()
+    )
 
     val inboxCount: Flow<Int> = allLibraryBooks.combine(MutableStateFlow(Unit)) { books, _ ->
         books.count { it.book.isInInbox && !it.book.isArchived }

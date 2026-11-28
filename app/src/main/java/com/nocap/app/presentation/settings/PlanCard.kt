@@ -49,7 +49,10 @@ private fun paymentError(code: String) = when (code) {
 fun PlanCard() {
     val context = LocalContext.current
     val repo = remember { EntitlementRepository.get(context) }
-    val transferRepo = remember { BankTransferRepository.get(context) }
+    val sepayEnabled = com.nocap.app.BuildConfig.ENABLE_SEPAY_PAYMENTS
+    val transferRepo = remember(sepayEnabled) {
+        if (sepayEnabled) BankTransferRepository.get(context) else null
+    }
     val state by repo.state.collectAsStateWithLifecycle()
     val play = remember { PlayBilling.get(context) }
     val billingMessage by play.message.collectAsStateWithLifecycle()
@@ -67,10 +70,11 @@ fun PlanCard() {
     LaunchedEffect(play, purchaseAvailable) { if (purchaseAvailable) play.connect() }
 
     LaunchedEffect(order?.id) {
+        val bankTransfer = transferRepo ?: return@LaunchedEffect
         var current = order ?: return@LaunchedEffect
         while (current.status in setOf("PENDING", "PROCESSING") && current.expiresAt > System.currentTimeMillis()) {
             delay(5_000)
-            current = runCatching { transferRepo.status(current.id) }.getOrElse { continue }
+            current = runCatching { bankTransfer.status(current.id) }.getOrElse { continue }
             order = current
             if (current.status == "PAID") {
                 repo.refresh()
@@ -145,12 +149,12 @@ fun PlanCard() {
             )
 
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (!pro && repo.activeUser() != null) Button(
+                if (!pro && repo.activeUser() != null && sepayEnabled) Button(
                     enabled = !state.loading && !paymentLoading,
                     onClick = {
                         scope.launch {
                             paymentLoading = true; paymentMessage = null
-                            try { order = transferRepo.create() }
+                            try { order = transferRepo?.create() }
                             catch (error: BankPaymentException) { paymentMessage = paymentError(error.code) }
                             catch (_: Exception) { paymentMessage = paymentError("PAYMENT_UNAVAILABLE") }
                             finally { paymentLoading = false }
@@ -181,7 +185,7 @@ fun PlanCard() {
         }
     }
 
-    order?.let { current ->
+    if (sepayEnabled) order?.let { current ->
         BankTransferDialog(
             order = current,
             onDismiss = { order = null },
@@ -400,7 +404,7 @@ private fun BankTransferDialog(
                                         order.paymentContent,
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.ExtraBold,
-                                        fontFamily = FontFamily.Monospace,
+                                        fontFamily = com.nocap.app.core.designsystem.VietnameseSans,
                                         color = MaterialTheme.colorScheme.onPrimaryContainer
                                     )
                                 }

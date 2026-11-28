@@ -19,6 +19,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -45,7 +47,14 @@ data class CloudBackupSnapshot(
     val deviceName: String?
 )
 
-class CloudBackupRepository(private val context: Context) {
+interface CloudLibraryBackup {
+    suspend fun listBackups(expectedProfile: String): Result<List<CloudBackupSnapshot>>
+    suspend fun backup(expectedProfile: String): Result<String>
+    suspend fun restore(expectedProfile: String, snapshotId: String? = null): Result<String>
+    suspend fun deleteBackup(expectedProfile: String, snapshotId: String? = null): Result<String>
+}
+
+class CloudBackupRepository(private val context: Context) : CloudLibraryBackup {
     private val client = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
@@ -81,8 +90,9 @@ class CloudBackupRepository(private val context: Context) {
         val database: AppDatabase
     )
 
-    private fun currentScope(): BackupScope {
+    private fun currentScope(expectedProfile: String): BackupScope {
         val profile = com.nocap.app.data.sync.Profiles.active.value
+        check(profile == expectedProfile) { "Tài khoản đã thay đổi; vui lòng mở lại trang sao lưu" }
         check(profile.startsWith("ACCOUNT:")) { "Vui lòng đăng nhập để sao lưu hoặc khôi phục" }
         return BackupScope(
             profile = profile,
@@ -91,15 +101,23 @@ class CloudBackupRepository(private val context: Context) {
         )
     }
 
+    private suspend fun ensureOwner(profile: String) {
+        currentCoroutineContext().ensureActive()
+        check(com.nocap.app.data.sync.Profiles.active.value == profile) { "Tài khoản đã thay đổi; vui lòng mở lại trang sao lưu" }
+    }
+
     private suspend fun token(profile: String): String {
+        ensureOwner(profile)
         val auth = CloudAuthRepository.getInstance(context)
         val token = auth.getIdToken(false) ?: error("Vui lòng đăng nhập")
+        ensureOwner(profile)
         val user = retryIO {
             client.newCall(Request.Builder().url("${BuildConfig.BACKEND_BASE_URL}/api/v1/me").header("Authorization", "Bearer $token").build()).execute().use {
                 check(it.isSuccessful) { "Phiên đăng nhập hết hạn" }; JSONObject(it.body!!.string()).getString("id")
             }
         }
         check(profile == "ACCOUNT:$user") { "Tài khoản đã thay đổi; vui lòng mở lại trang sao lưu" }
+        ensureOwner(profile)
         return token
     }
 
@@ -119,8 +137,8 @@ class CloudBackupRepository(private val context: Context) {
         }
     }
 
-    suspend fun listBackups(): Result<List<CloudBackupSnapshot>> = withContext(Dispatchers.IO) { runCatching {
-        val scope = currentScope()
+    override suspend fun listBackups(expectedProfile: String): Result<List<CloudBackupSnapshot>> = withContext(Dispatchers.IO) { runCatching {
+        val scope = currentScope(expectedProfile)
         val session = token(scope.profile)
         val response = call("backups", session)
         val json = JSONObject(response.use { it.body!!.string() })
@@ -218,8 +236,8 @@ class CloudBackupRepository(private val context: Context) {
         }
     }
 
-    suspend fun backup(): Result<String> = withContext(Dispatchers.IO) { runCatching {
-        val scope = currentScope()
+    override suspend fun backup(expectedProfile: String): Result<String> = withContext(Dispatchers.IO) { runCatching {
+        val scope = currentScope(expectedProfile)
         val database = scope.database
         val profileFiles = scope.files
         val session = token(scope.profile)
@@ -251,6 +269,7 @@ class CloudBackupRepository(private val context: Context) {
                 })
             }
             cleanupStaleRestoreDirectories(database, profileFiles)
+            ensureOwner(scope.profile)
             data.put("preferences", CloudPreferences(context).snapshot())
             val databaseJson = data.toString().toByteArray()
             check(databaseJson.size <= 64 * 1024 * 1024) { "Dữ liệu thư viện quá lớn" }
@@ -268,13 +287,14 @@ class CloudBackupRepository(private val context: Context) {
             val deviceName = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}"
                 .trim().ifBlank { "Android" }.take(100)
             val manifest = JSONObject().put("version", 1).put("chunks", chunks).put("size", file.length()).put("deviceName", deviceName)
+            ensureOwner(scope.profile)
             call("backup", session, "PUT", manifest.toString().toRequestBody("application/json".toMediaType())).close()
             "Đã sao lưu thư viện lên đám mây (${file.length() / 1024 / 1024} MiB)."
         } finally { file.delete() }
     } }
 
-    suspend fun restore(snapshotId: String? = null): Result<String> = withContext(Dispatchers.IO) { SyncScheduler.lock.withLock { runCatching {
-        val scope = currentScope()
+    override suspend fun restore(expectedProfile: String, snapshotId: String?): Result<String> = withContext(Dispatchers.IO) { SyncScheduler.lock.withLock { runCatching {
+        val scope = currentScope(expectedProfile)
         val profile = scope.profile
         val profileFiles = scope.files
         val database = scope.database
@@ -306,6 +326,7 @@ class CloudBackupRepository(private val context: Context) {
             val newRoot = File(staging, "files").absolutePath + "/"
             val rows = data.getJSONObject("tables")
             database.withTransaction {
+                ensureOwner(profile)
                 requireIdleDownloads(database)
                 val db = database.openHelper.writableDatabase
                 val known = tables(database); check(rows.keys().asSequence().toSet() == known.toSet()) { "Cấu trúc dữ liệu không hợp lệ" }
@@ -368,6 +389,7 @@ class CloudBackupRepository(private val context: Context) {
                 db.query("PRAGMA foreign_key_check").use { check(!it.moveToFirst()) { "Liên kết dữ liệu sao lưu bị lỗi" } }
             }
             committed = true; dbFile.delete()
+            ensureOwner(profile)
             data.optJSONObject("preferences")?.let { CloudPreferences(context).restore(it) }
             cleanupStaleRestoreDirectories(database, profileFiles)
             runCatching {
@@ -381,8 +403,8 @@ class CloudBackupRepository(private val context: Context) {
         } finally { zipFile.delete(); if (!committed) { staging.deleteRecursively(); restoredFonts.forEach { it.delete() } } }
     } } }
 
-    suspend fun deleteBackup(snapshotId: String? = null): Result<String> = withContext(Dispatchers.IO) { runCatching {
-        val scope = currentScope()
+    override suspend fun deleteBackup(expectedProfile: String, snapshotId: String?): Result<String> = withContext(Dispatchers.IO) { runCatching {
+        val scope = currentScope(expectedProfile)
         if (snapshotId != null && snapshotId != "latest") {
             call("backups/$snapshotId", token(scope.profile), "DELETE").close()
             "Đã xóa bản sao lưu."

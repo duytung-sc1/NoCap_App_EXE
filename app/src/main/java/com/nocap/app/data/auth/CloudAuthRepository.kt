@@ -98,15 +98,47 @@ class CloudAuthRepository private constructor(context: Context) : AuthRepository
     override suspend fun registerWithEmail(email: String, password: String) = login("register", JSONObject().put("email", email).put("password", password))
     override suspend fun loginWithEmail(email: String, password: String) = login("login", JSONObject().put("email", email).put("password", password))
     override suspend fun signInWithGoogle(idToken: String) = login("google", JSONObject().put("idToken", idToken))
-    override suspend fun sendEmailVerification(): Result<Unit> = serialized { runCatching { request("/api/v1/auth/send-verification"); Unit } }
+    override suspend fun sendEmailVerification(expectedUserId: String?): Result<Unit> = serialized { runCatching { requireExpectedUser(expectedUserId); request("/api/v1/auth/send-verification"); Unit } }
     override suspend fun sendPasswordReset(email: String): Result<Unit> = serialized { runCatching { request("/api/v1/auth/forgot-password", data = JSONObject().put("email", email)); Unit } }
-    override suspend fun reloadUser(): Result<AuthState> = serialized { runCatching { publish(request("/api/v1/auth/user", "GET").getJSONObject("user")); state.value } }
+    override suspend fun reloadUser(expectedUserId: String?): Result<AuthState> = serialized { runCatching {
+        requireExpectedUser(expectedUserId)
+        val user=request("/api/v1/auth/user", "GET").getJSONObject("user")
+        if(expectedUserId!=null) check(user.getString("id")==expectedUserId) { "Tài khoản đã thay đổi" }
+        requireExpectedUser(expectedUserId)
+        publish(user); state.value
+    } }
     override suspend fun updateProfile(displayName: String?, photoUrl: String?): Result<Unit> = serialized {
         runCatching { publish(request("/api/v1/me", "PATCH", JSONObject().apply { displayName?.let { put("displayName", it) }; photoUrl?.let { put("photoUrl", it) } })); Unit }
     }
-    override suspend fun signOut() = serialized { runCatching { if (token != null) request("/api/v1/auth/logout") }; clear() }
-    override suspend fun deleteAccount(): Result<Unit> = serialized { runCatching { request("/api/v1/me", "DELETE"); clear() } }
-    override fun continueAsGuest() { CoroutineScope(Dispatchers.IO).launch { runCatching { signOut() } } }
+    private fun requireExpectedUser(expectedUserId: String?) {
+        if (expectedUserId == null) return
+        val currentId = when (val current = state.value) {
+            is AuthState.Authenticated -> current.user.uid
+            is AuthState.RequiresEmailVerification -> current.user.uid
+            else -> null
+        }
+        check(currentId == expectedUserId && com.nocap.app.data.sync.Profiles.active.value == "ACCOUNT:$expectedUserId") {
+            "Tài khoản đã thay đổi"
+        }
+    }
+    override suspend fun signOut(expectedUserId: String?) = serialized {
+        requireExpectedUser(expectedUserId)
+        runCatching { if (token != null) request("/api/v1/auth/logout") }
+        clear()
+    }
+    override suspend fun deleteAccount(expectedUserId: String?): Result<Unit> = serialized {
+        runCatching { requireExpectedUser(expectedUserId); request("/api/v1/me", "DELETE"); clear() }
+    }
+    override fun continueAsGuest() {
+        val expectedProfile = com.nocap.app.data.sync.Profiles.active.value
+        CoroutineScope(Dispatchers.IO).launch {
+            serialized {
+                if (com.nocap.app.data.sync.Profiles.active.value != expectedProfile) return@serialized
+                runCatching { if (token != null) request("/api/v1/auth/logout") }
+                clear()
+            }
+        }
+    }
     override suspend fun getIdToken(forceRefresh: Boolean): String? = authMutex.withLock { token }
     /** Clears only the session that produced an authentication failure.
      * A delayed callback from an older socket must not sign out a newer login. */

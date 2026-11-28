@@ -31,7 +31,7 @@ class Milestone6ReaderCustomizationTest {
         val readiumPrefs = prefs.toReadiumPreferences()
 
         assertEquals(Theme.LIGHT, readiumPrefs.theme)
-        assertEquals(FontFamily.SERIF, readiumPrefs.fontFamily)
+        assertEquals(FontFamily("NoCap Vietnamese Sans"), readiumPrefs.fontFamily)
         assertEquals(1.2, readiumPrefs.fontSize ?: 0.0, 0.001)
         assertEquals(1.6, readiumPrefs.lineHeight ?: 0.0, 0.001)
         assertEquals(TextAlign.JUSTIFY, readiumPrefs.textAlign)
@@ -53,7 +53,7 @@ class Milestone6ReaderCustomizationTest {
         val readiumPrefs = prefs.toReadiumPreferences()
 
         assertEquals(Theme.SEPIA, readiumPrefs.theme)
-        assertEquals(FontFamily.SANS_SERIF, readiumPrefs.fontFamily)
+        assertEquals(FontFamily("NoCap Vietnamese Sans"), readiumPrefs.fontFamily)
         assertEquals(1.5, readiumPrefs.fontSize ?: 0.0, 0.001)
         assertEquals(1.8, readiumPrefs.lineHeight ?: 0.0, 0.001)
         assertEquals(TextAlign.START, readiumPrefs.textAlign)
@@ -74,9 +74,22 @@ class Milestone6ReaderCustomizationTest {
         val readiumPrefs = prefs.toReadiumPreferences()
 
         assertEquals(Theme.DARK, readiumPrefs.theme)
-        assertEquals(null, readiumPrefs.fontFamily)
+        assertEquals(FontFamily("NoCap Vietnamese Sans"), readiumPrefs.fontFamily)
         assertEquals(0.9, readiumPrefs.fontSize ?: 0.0, 0.001)
         assertEquals(0.9f.coerceIn(0.8f, 2.0f), prefs.fontSizeMultiplier, 0.001f)
+    }
+
+    @Test
+    fun allLegacyFonts_resolveToSeparateLanguageSansFamilies() {
+        for (legacy in ReaderFontFamily.entries) {
+            val prefs = ReaderPreferences(fontFamily = legacy, customFontName = "Old serif font")
+            assertEquals(FontFamily("NoCap English Sans"), prefs.toReadiumPreferences("en-US").fontFamily)
+            assertEquals(FontFamily("NoCap Vietnamese Sans"), prefs.toReadiumPreferences("vi-VN").fontFamily)
+        }
+        for (text in listOf("Tiếng Việt", "Nguyễn, trường, quyền riêng tư", "lá, cá, tà, ý", java.text.Normalizer.normalize("Tiếng Việt", java.text.Normalizer.Form.NFD))) {
+            assertEquals("vi", com.nocap.app.core.designsystem.contentFontLanguage(text, "en-US"))
+        }
+        assertEquals("en", com.nocap.app.core.designsystem.contentFontLanguage("Research and reading", "en-US"))
     }
 
     @Test

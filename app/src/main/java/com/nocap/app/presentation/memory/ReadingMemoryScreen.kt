@@ -128,6 +128,7 @@ fun ReadingMemoryScreen(
                 val success = runCatching {
                     context.contentResolver.openOutputStream(uri)?.use { output ->
                         viewModel.exportPdf(
+                            context,
                             output,
                             bookId = if (selectedScope == "BOOK") selectedBookId else null,
                             topicColor = if (selectedScope == "TOPIC") selectedTopicColor else null
@@ -505,6 +506,9 @@ fun ReadingMemoryScreen(
                     .padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
+                item {
+                    KnowledgeTopics(onOpen = onNavigateToReader)
+                }
                 // 1. Knowledge Search Entry
                 item {
                     Surface(

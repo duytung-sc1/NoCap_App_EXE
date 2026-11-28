@@ -60,6 +60,7 @@ fun KnowledgeSearchScreen(
             TopAppBar(
                 title = {
                     OutlinedTextField(
+                        textStyle = com.nocap.app.core.designsystem.languageInputTextStyle(uiState.query),
                         value = uiState.query,
                         onValueChange = { viewModel.onQueryChange(it) },
                         placeholder = { Text("Tìm tri thức, tài liệu, ghi chú...", fontSize = 14.sp) },

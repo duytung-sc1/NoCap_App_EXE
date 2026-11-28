@@ -283,6 +283,7 @@ class ReadingMemoryViewModel(
     }
 
     suspend fun exportPdf(
+        context: Context,
         outputStream: OutputStream,
         bookId: String? = null,
         topicColor: String? = null
@@ -296,7 +297,7 @@ class ReadingMemoryViewModel(
                 "NoCap — ${book?.userTitleOverride ?: book?.title ?: "Tài liệu"}"
             } else null
 
-            PdfKnowledgeExporter.exportToPdf(booksWithData, outputStream, titleOverride)
+            PdfKnowledgeExporter.exportToPdf(context, booksWithData, outputStream, titleOverride)
             true
         } catch (e: Exception) {
             false

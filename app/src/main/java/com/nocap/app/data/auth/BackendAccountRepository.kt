@@ -39,7 +39,7 @@ class BackendAccountRepository(
         }
     }
 
-    override suspend fun updateProfile(displayName: String?, photoUrl: String?): Result<UserProfile> = withContext(Dispatchers.IO) {
+    override suspend fun updateProfile(displayName: String?, photoUrl: String?, expectedUserId: String?): Result<UserProfile> = withContext(Dispatchers.IO) {
         runCatching {
             val jsonBody = JSONObject().apply {
                 if (displayName != null) put("displayName", displayName)
@@ -49,7 +49,8 @@ class BackendAccountRepository(
             val response = httpClient.execute(
                 url = "$baseUrl/api/v1/me",
                 method = "PATCH",
-                jsonBody = jsonBody
+                jsonBody = jsonBody,
+                expectedProfile = expectedUserId?.let { "ACCOUNT:$it" }
             )
             response.use {
                 if (!it.isSuccessful) {

@@ -5,6 +5,10 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
+import android.content.Context
+import androidx.core.content.res.ResourcesCompat
+import com.nocap.app.R
+import com.nocap.app.core.designsystem.contentFontLanguage
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
@@ -28,10 +32,28 @@ object PdfKnowledgeExporter {
         SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()).format(Date(time))
 
     fun exportToPdf(
+        context: Context,
         booksWithData: List<Triple<CatalogBookEntity, List<HighlightEntity>, List<BookmarkEntity>>>,
         outputStream: OutputStream,
         titleOverride: String? = null
     ) {
+        val defaultLanguage = com.nocap.app.core.localization.AppLanguageManager.selected(context).languageTag
+        val fontCache = mutableMapOf<Pair<String, Int>, Typeface>()
+        fun typeface(text: String, style: Int = Typeface.NORMAL): Typeface {
+            val language = contentFontLanguage(text, defaultLanguage)
+            return fontCache.getOrPut(language to style) {
+                val resource = if (language == "vi") when (style) {
+                    Typeface.BOLD -> R.font.be_vietnam_pro_bold
+                    Typeface.ITALIC -> R.font.be_vietnam_pro_italic
+                    else -> R.font.be_vietnam_pro_regular
+                } else when (style) {
+                    Typeface.BOLD -> R.font.plus_jakarta_sans_bold
+                    Typeface.ITALIC -> R.font.plus_jakarta_sans_italic
+                    else -> R.font.plus_jakarta_sans_regular
+                }
+                requireNotNull(ResourcesCompat.getFont(context, resource))
+            }
+        }
         val document = PdfDocument()
         try {
             var pageNumber = 1
@@ -43,42 +65,42 @@ object PdfKnowledgeExporter {
             val titlePaint = TextPaint().apply {
                 color = Color.BLACK
                 textSize = 18f
-                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                typeface = typeface("", Typeface.BOLD)
                 isAntiAlias = true
             }
 
             val sectionPaint = TextPaint().apply {
                 color = Color.rgb(26, 115, 232) // Material Blue
                 textSize = 14f
-                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                typeface = typeface("", Typeface.BOLD)
                 isAntiAlias = true
             }
 
             val subSectionPaint = TextPaint().apply {
                 color = Color.rgb(60, 64, 67)
                 textSize = 11f
-                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                typeface = typeface("", Typeface.BOLD)
                 isAntiAlias = true
             }
 
             val bodyPaint = TextPaint().apply {
                 color = Color.rgb(32, 33, 36)
                 textSize = 10f
-                typeface = Typeface.DEFAULT
+                typeface = typeface("")
                 isAntiAlias = true
             }
 
             val quotePaint = TextPaint().apply {
                 color = Color.rgb(95, 99, 104)
                 textSize = 10f
-                typeface = Typeface.create(Typeface.DEFAULT, Typeface.ITALIC)
+                typeface = typeface("", Typeface.ITALIC)
                 isAntiAlias = true
             }
 
             val metaPaint = TextPaint().apply {
                 color = Color.rgb(128, 134, 139)
                 textSize = 8.5f
-                typeface = Typeface.DEFAULT
+                typeface = typeface("")
                 isAntiAlias = true
             }
 
@@ -115,6 +137,7 @@ object PdfKnowledgeExporter {
                 decoration: ((Canvas, Float, Float) -> Unit)? = null
             ): Float {
                 if (text.isEmpty()) return 0f
+                paint.typeface = typeface(text, paint.typeface?.style ?: Typeface.NORMAL)
                 val paragraphs = if (text.contains("\n")) text.split("\n") else listOf(text)
                 var totalHeight = 0f
                 for (p in paragraphs) {

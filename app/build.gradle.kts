@@ -14,13 +14,20 @@ val releaseKeystore = Properties().apply {
     }
 }
 val hasReleaseSigning = releaseKeystoreFile.isFile
+val playKeystoreFile = rootProject.file("play-keystore.properties")
+val playKeystore = Properties().apply {
+    if (playKeystoreFile.isFile) {
+        playKeystoreFile.inputStream().use(::load)
+    }
+}
+val hasPlaySigning = playKeystoreFile.isFile
 
 android {
     namespace = "com.nocap.app"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.nocap.app"
+        applicationId = "tung.nocap"
         minSdk = 26
         targetSdk = 36
         versionCode = 2
@@ -31,6 +38,7 @@ android {
         val proProduct = providers.gradleProperty("PLAY_PRO_PRODUCT_ID").orElse("").get()
         require(proProduct.matches(Regex("[a-zA-Z0-9._-]*")))
         buildConfigField("String", "PLAY_PRO_PRODUCT_ID", "\"$proProduct\"")
+        buildConfigField("boolean", "ENABLE_SEPAY_PAYMENTS", "true")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -41,6 +49,14 @@ android {
                 storePassword = requireNotNull(releaseKeystore.getProperty("storePassword"))
                 keyAlias = requireNotNull(releaseKeystore.getProperty("keyAlias"))
                 keyPassword = requireNotNull(releaseKeystore.getProperty("keyPassword"))
+            }
+        }
+        if (hasPlaySigning) {
+            create("play") {
+                storeFile = file(requireNotNull(playKeystore.getProperty("storeFile")))
+                storePassword = requireNotNull(playKeystore.getProperty("storePassword"))
+                keyAlias = requireNotNull(playKeystore.getProperty("keyAlias"))
+                keyPassword = requireNotNull(playKeystore.getProperty("keyPassword"))
             }
         }
     }
@@ -67,6 +83,16 @@ android {
             buildConfigField("String", "BACKEND_BASE_URL", "\"https://nocap-ebook-api.buiminhhien001.workers.dev\"")
             // Internal preview never enables purchases, even with a local product property.
             buildConfigField("String", "PLAY_PRO_PRODUCT_ID", "\"\"")
+            buildConfigField("boolean", "ENABLE_SEPAY_PAYMENTS", "false")
+        }
+        create("playRelease") {
+            initWith(getByName("release"))
+            matchingFallbacks += listOf("release")
+            isDebuggable = false
+            buildConfigField("boolean", "ENABLE_SEPAY_PAYMENTS", "false")
+            if (hasPlaySigning) {
+                signingConfig = signingConfigs.getByName("play")
+            }
         }
     }
 
@@ -100,6 +126,14 @@ tasks.matching { it.name == "preReleaseBuild" }.configureEach {
     doFirst {
         check(hasReleaseSigning) {
             "Missing keystore.properties. A production release must use the permanent NoCap signing key."
+        }
+    }
+}
+
+tasks.matching { it.name == "prePlayReleaseBuild" }.configureEach {
+    doFirst {
+        check(hasPlaySigning) {
+            "Missing play-keystore.properties. The Google Play bundle must use the permanent NoCap release key."
         }
     }
 }
@@ -158,6 +192,9 @@ dependencies {
     implementation("org.readium.kotlin-toolkit:readium-streamer:3.3.0")
     implementation("org.readium.kotlin-toolkit:readium-navigator:3.3.0")
     implementation("org.readium.kotlin-toolkit:readium-adapter-pdfium:3.3.0")
+    // Same version as the Readium PDFium adapter's runtime dependency; direct
+    // access lets us choose the bitmap quality without replacing its navigator.
+    implementation("com.github.marain87:AndroidPdfViewer:3.2.8")
 
     // -------------------------------------------------------------------
     // Firebase BoM & Auth (M8B)

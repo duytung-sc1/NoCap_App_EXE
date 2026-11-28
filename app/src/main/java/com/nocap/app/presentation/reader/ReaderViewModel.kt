@@ -103,7 +103,8 @@ sealed interface ReaderUiState {
         val initialLocator: Locator?,
         val toc: List<TocItem>,
         val bookTitle: String,
-        val format: PublicationFormat = PublicationFormat.EPUB
+        val format: PublicationFormat = PublicationFormat.EPUB,
+        val contentLanguage: String? = null
     ) : ReaderUiState
     data class CustomFormatReady(
         val book: CatalogBook,
@@ -122,21 +123,16 @@ data class SearchResultItem(
     val progression: Float?
 )
 
-fun ReaderPreferences.toReadiumPreferences(): EpubPreferences {
+fun ReaderPreferences.toReadiumPreferences(language: String? = null): EpubPreferences {
     val readiumTheme = when (theme) {
         ReaderTheme.LIGHT -> Theme.LIGHT
         ReaderTheme.DARK -> Theme.DARK
         ReaderTheme.SEPIA -> Theme.SEPIA
     }
 
-    val readiumFontFamily = when (fontFamily) {
-        ReaderFontFamily.SERIF -> FontFamily.SERIF
-        ReaderFontFamily.SANS_SERIF -> FontFamily.SANS_SERIF
-        ReaderFontFamily.LORA -> FontFamily("Lora")
-        ReaderFontFamily.ROBOTO -> FontFamily("Roboto")
-        ReaderFontFamily.CUSTOM -> customFontName?.let { FontFamily(it) }
-        else -> null
-    }
+    val readiumFontFamily = FontFamily(
+        if (com.nocap.app.core.designsystem.contentFontLanguage(language = language) == "en") "NoCap English Sans" else "NoCap Vietnamese Sans"
+    )
 
     val readiumTextAlign = when (textAlignment) {
         ReaderTextAlignment.START -> TextAlign.START
@@ -195,7 +191,6 @@ class ReaderViewModel(
     ) { global, perBook ->
         if (perBook != null && perBook.useBookOverride) {
             val theme = perBook.theme?.let { runCatching { ReaderTheme.valueOf(it) }.getOrNull() } ?: global.theme
-            val fontFamily = perBook.fontFamily?.let { runCatching { ReaderFontFamily.valueOf(it) }.getOrNull() } ?: global.fontFamily
             val fontSize = perBook.fontSize ?: global.fontSizeMultiplier
             val lineHeight = perBook.lineHeight ?: global.lineHeightMultiplier
             val textAlignment = perBook.textAlignment?.let { runCatching { ReaderTextAlignment.valueOf(it) }.getOrNull() } ?: global.textAlignment
@@ -203,7 +198,7 @@ class ReaderViewModel(
 
             global.copy(
                 theme = theme,
-                fontFamily = fontFamily,
+                fontFamily = ReaderFontFamily.SANS_SERIF,
                 fontSizeMultiplier = fontSize,
                 lineHeightMultiplier = lineHeight,
                 textAlignment = textAlignment,
@@ -357,12 +352,19 @@ class ReaderViewModel(
                     )
                 }
 
+                val contentLanguage = if (format == PublicationFormat.EPUB) {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        com.nocap.app.data.reader.EpubContentLanguage.detect(file, publication.metadata.languages.firstOrNull())
+                    }
+                } else null
+
                 _uiState.value = ReaderUiState.Ready(
                     publication = publication,
                     initialLocator = initialLocator,
                     toc = toc,
                     bookTitle = title,
-                    format = format
+                    format = format,
+                    contentLanguage = contentLanguage
                 )
             }.onFailure { error ->
 
@@ -698,7 +700,7 @@ class ReaderViewModel(
                 val existing = perBookPreferences.first() ?: PerBookPreferencesEntity(bookId = bookId)
                 perBookPreferencesRepository.savePreferences(
                     existing.copy(
-                        fontFamily = fontFamily.name,
+                        fontFamily = ReaderFontFamily.SANS_SERIF.name,
                         useBookOverride = true
                     )
                 )

@@ -30,6 +30,9 @@ interface ReadingSessionDao {
     @Query("DELETE FROM reading_sessions WHERE id = :id")
     suspend fun deleteSession(id: String)
 
+    @Query("DELETE FROM reading_sessions WHERE id = :id AND ended_at IS NULL")
+    suspend fun discardOpenSession(id: String): Int
+
     @Query("DELETE FROM reading_sessions WHERE duration_ms < :minDurationMs AND ended_at IS NOT NULL")
     suspend fun deleteShortSessions(minDurationMs: Long = 5000L)
 

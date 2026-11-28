@@ -7,6 +7,8 @@ import com.nocap.app.domain.session.ReadingSessionManager
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.async
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -14,6 +16,35 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ReadingSessionTest {
+
+    @Test
+    fun `a delayed short-session discard cannot delete a completed valid session`() = runBlocking {
+        val stored = FakeReadingSessionDao()
+        val readyToDiscard = CompletableDeferred<Unit>()
+        val allowDiscard = CompletableDeferred<Unit>()
+        val dao = object : ReadingSessionDao by stored {
+            override suspend fun deleteSession(id: String) {
+                readyToDiscard.complete(Unit)
+                allowDiscard.await()
+                stored.deleteSession(id)
+            }
+            override suspend fun discardOpenSession(id: String): Int {
+                readyToDiscard.complete(Unit)
+                allowDiscard.await()
+                return stored.discardOpenSession(id)
+            }
+        }
+        val manager = ReadingSessionManager(dao)
+        val sessionId = manager.startSession("qa-book", "EPUB", now = 10000)
+        val earlyClose = async { manager.endSession(sessionId, 0.1f, now = 13000) }
+        readyToDiscard.await()
+        manager.endSession(sessionId, 0.3f, now = 20000)
+        allowDiscard.complete(Unit)
+        earlyClose.await()
+        val completed = stored.getSessionById(sessionId)
+        assertNotNull("A valid completed session must survive the stale discard", completed)
+        assertEquals(10000L, completed!!.durationMs)
+    }
 
     private class FakeReadingSessionDao : ReadingSessionDao {
         val sessions = mutableMapOf<String, ReadingSessionEntity>()
@@ -32,6 +63,12 @@ class ReadingSessionTest {
 
         override suspend fun deleteSession(id: String) {
             sessions.remove(id)
+        }
+
+        override suspend fun discardOpenSession(id: String): Int {
+            if (sessions[id]?.endedAt != null || !sessions.containsKey(id)) return 0
+            sessions.remove(id)
+            return 1
         }
 
         override suspend fun deleteShortSessions(minDurationMs: Long) {

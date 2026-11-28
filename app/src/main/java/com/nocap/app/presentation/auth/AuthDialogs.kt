@@ -73,6 +73,7 @@ fun LoginDialog(
                 }
 
                 OutlinedTextField(
+                    textStyle = com.nocap.app.core.designsystem.languageInputTextStyle(email),
                     value = email,
                     onValueChange = { email = it },
                     label = { Text("Email") },
@@ -85,6 +86,7 @@ fun LoginDialog(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 OutlinedTextField(
+                    textStyle = com.nocap.app.core.designsystem.languageInputTextStyle(password),
                     value = password,
                     onValueChange = { password = it },
                     label = { Text("Mật khẩu") },
@@ -204,6 +206,7 @@ fun RegisterDialog(
                 }
 
                 OutlinedTextField(
+                    textStyle = com.nocap.app.core.designsystem.languageInputTextStyle(email),
                     value = email,
                     onValueChange = { email = it },
                     label = { Text("Email") },
@@ -216,9 +219,10 @@ fun RegisterDialog(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 OutlinedTextField(
+                    textStyle = com.nocap.app.core.designsystem.languageInputTextStyle(password),
                     value = password,
                     onValueChange = { password = it },
-                    label = { Text("Mật khẩu (tối thiểu 12 ký tự)") },
+                    label = { Text("Mật khẩu (tối thiểu 8 ký tự)") },
                     leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null) },
                     trailingIcon = {
                         TextButton(onClick = { passwordVisible = !passwordVisible }) {
@@ -234,6 +238,7 @@ fun RegisterDialog(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 OutlinedTextField(
+                    textStyle = com.nocap.app.core.designsystem.languageInputTextStyle(confirmPassword),
                     value = confirmPassword,
                     onValueChange = { confirmPassword = it },
                     label = { Text("Xác nhận mật khẩu") },
@@ -323,6 +328,7 @@ fun ForgotPasswordDialog(
                 }
 
                 OutlinedTextField(
+                    textStyle = com.nocap.app.core.designsystem.languageInputTextStyle(email),
                     value = email,
                     onValueChange = { email = it },
                     label = { Text("Email") },
@@ -370,6 +376,7 @@ fun EditProfileDialog(
         title = { Text("Đổi tên hiển thị") },
         text = {
             OutlinedTextField(
+                textStyle = com.nocap.app.core.designsystem.languageInputTextStyle(displayName),
                 value = displayName,
                 onValueChange = { displayName = it },
                 label = { Text("Tên hiển thị mới") },

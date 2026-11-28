@@ -2,7 +2,7 @@
 
 **Effective date:** September 24, 2026
 
-**App:** NoCap for Android (`com.nocap.app`)
+**App:** NoCap for Android (`tung.nocap`)
 
 **Privacy contact:** dp1.1a9.tung@gmail.com
 
@@ -72,7 +72,7 @@ We will update this page and its effective date when our data practices material
 
 **Ngày hiệu lực:** 24/09/2026
 
-**Ứng dụng:** NoCap cho Android (`com.nocap.app`)
+**Ứng dụng:** NoCap cho Android (`tung.nocap`)
 
 **Liên hệ về quyền riêng tư:** dp1.1a9.tung@gmail.com
 

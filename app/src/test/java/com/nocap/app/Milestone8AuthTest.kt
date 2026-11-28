@@ -182,7 +182,7 @@ class Milestone8AuthTest {
                 meCalled = true
                 return Result.success(UserProfile("u1", "fb_u1", "test@nocap.app", "Test User", null))
             }
-            override suspend fun updateProfile(displayName: String?, photoUrl: String?): Result<UserProfile> =
+            override suspend fun updateProfile(displayName: String?, photoUrl: String?, expectedUserId: String?): Result<UserProfile> =
                 Result.success(UserProfile("u1", "fb_u1", "test@nocap.app", displayName, photoUrl))
             override suspend fun deleteProfile(): Result<Unit> = Result.success(Unit)
         }
@@ -193,7 +193,7 @@ class Milestone8AuthTest {
                 deviceRegistered = true
                 return Result.success(Unit)
             }
-            override suspend fun unregisterDevice(): Result<Unit> = Result.success(Unit)
+            override suspend fun unregisterDevice(expectedUserId: String?): Result<Unit> = Result.success(Unit)
         }
 
         // Simulate login success flow
@@ -217,7 +217,7 @@ class Milestone8AuthTest {
         val fakeAccountRepo = object : AccountRepository {
             override suspend fun getProfile(): Result<UserProfile> =
                 Result.failure(IllegalStateException("Backend Offline 503"))
-            override suspend fun updateProfile(displayName: String?, photoUrl: String?): Result<UserProfile> =
+            override suspend fun updateProfile(displayName: String?, photoUrl: String?, expectedUserId: String?): Result<UserProfile> =
                 Result.failure(IllegalStateException("Backend Offline"))
             override suspend fun deleteProfile(): Result<Unit> = Result.success(Unit)
         }
@@ -241,7 +241,7 @@ class Milestone8AuthTest {
         val fakeAccountRepo = object : AccountRepository {
             override suspend fun getProfile(): Result<UserProfile> =
                 Result.success(UserProfile("u1", "fb1", "reader@nocap.app", backendDisplayName, null))
-            override suspend fun updateProfile(displayName: String?, photoUrl: String?): Result<UserProfile> {
+            override suspend fun updateProfile(displayName: String?, photoUrl: String?, expectedUserId: String?): Result<UserProfile> {
                 backendDisplayName = displayName ?: backendDisplayName
                 return Result.success(UserProfile("u1", "fb1", "reader@nocap.app", backendDisplayName, photoUrl))
             }
@@ -263,7 +263,7 @@ class Milestone8AuthTest {
 
         val failingAccountRepo = object : AccountRepository {
             override suspend fun getProfile(): Result<UserProfile> = Result.failure(Exception())
-            override suspend fun updateProfile(displayName: String?, photoUrl: String?): Result<UserProfile> = Result.failure(Exception())
+            override suspend fun updateProfile(displayName: String?, photoUrl: String?, expectedUserId: String?): Result<UserProfile> = Result.failure(Exception())
             override suspend fun deleteProfile(): Result<Unit> = Result.failure(IllegalStateException("Server 500 error"))
         }
 
@@ -282,7 +282,7 @@ class Milestone8AuthTest {
 
         val fakeAccountRepo = object : AccountRepository {
             override suspend fun getProfile(): Result<UserProfile> = Result.failure(Exception())
-            override suspend fun updateProfile(displayName: String?, photoUrl: String?): Result<UserProfile> = Result.failure(Exception())
+            override suspend fun updateProfile(displayName: String?, photoUrl: String?, expectedUserId: String?): Result<UserProfile> = Result.failure(Exception())
             override suspend fun deleteProfile(): Result<Unit> = Result.success(Unit)
         }
 
@@ -302,7 +302,7 @@ class Milestone8AuthTest {
 
         val fakeAccountRepo = object : AccountRepository {
             override suspend fun getProfile(): Result<UserProfile> = Result.failure(Exception())
-            override suspend fun updateProfile(displayName: String?, photoUrl: String?): Result<UserProfile> = Result.failure(Exception())
+            override suspend fun updateProfile(displayName: String?, photoUrl: String?, expectedUserId: String?): Result<UserProfile> = Result.failure(Exception())
             override suspend fun deleteProfile(): Result<Unit> = Result.success(Unit)
         }
 
@@ -373,13 +373,13 @@ class Milestone8AuthTest {
             return Result.success(user)
         }
 
-        override suspend fun sendEmailVerification(): Result<Unit> = Result.success(Unit)
+        override suspend fun sendEmailVerification(expectedUserId: String?): Result<Unit> = Result.success(Unit)
 
         fun markEmailVerified() {
             currentUser = currentUser?.copy(isEmailVerified = true)
         }
 
-        override suspend fun reloadUser(): Result<AuthState> {
+        override suspend fun reloadUser(expectedUserId: String?): Result<AuthState> {
             val user = currentUser ?: return Result.failure(IllegalStateException("No user"))
             val state = if (user.isEmailVerified) AuthState.Authenticated(user) else AuthState.RequiresEmailVerification(user)
             _authState.value = state
@@ -396,12 +396,12 @@ class Milestone8AuthTest {
             return Result.success(Unit)
         }
 
-        override suspend fun signOut() {
+        override suspend fun signOut(expectedUserId: String?) {
             currentUser = null
             _authState.value = AuthState.Guest
         }
 
-        override suspend fun deleteAccount(): Result<Unit> {
+        override suspend fun deleteAccount(expectedUserId: String?): Result<Unit> {
             if (simulateRecentLogin) {
                 return Result.failure(IllegalStateException("This operation is sensitive and requires recent authentication. Log in again before retrying this request."))
             }

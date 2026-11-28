@@ -36,7 +36,7 @@ enum class ReaderOrientation {
 data class ReaderPreferences(
     val theme: ReaderTheme = ReaderTheme.LIGHT,
     val appColorPalette: AppColorPalette = AppColorPalette.NOCAP_NAVY,
-    val fontFamily: ReaderFontFamily = ReaderFontFamily.SYSTEM_DEFAULT,
+    val fontFamily: ReaderFontFamily = ReaderFontFamily.SANS_SERIF,
     val customFontName: String? = null,
     val fontSizeMultiplier: Float = 1.0f,
     val lineHeightMultiplier: Float = 1.4f,

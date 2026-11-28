@@ -14,7 +14,7 @@ Output: `app/build/outputs/apk/productionPreview/app-productionPreview.apk`.
 | productionPreview | https://nocap-ebook-api.buiminhhien001.workers.dev | Android debug key | No |
 | release | https://nocap-ebook-api.buiminhhien001.workers.dev | Existing release configuration; no key added | No |
 
-The preview inherits release settings and the current launcher/adaptive/monochrome icons. Its Play product ID is always empty, so real purchases stay unavailable even if a local Gradle property supplies a product ID. No release keystore or signing secrets are needed. This APK is for internal testing only.
+The preview inherits release settings and the current launcher/adaptive/monochrome icons. Its Play product ID is always empty and the SePay purchase flow is disabled, even if a local Gradle property supplies a Play product ID. Existing production account entitlements can still be read. No release keystore or signing secrets are needed. This APK is for internal testing only.
 
 ## Installation and data
 

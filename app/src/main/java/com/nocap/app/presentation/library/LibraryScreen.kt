@@ -68,6 +68,8 @@ fun LibraryScreen(
 ) {
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val folderBooks by viewModel.folderBooks.collectAsStateWithLifecycle()
+    var showFolders by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
 
     // Dialog & Sheet states
@@ -135,6 +137,14 @@ fun LibraryScreen(
         }
     }
 
+    if (showFolders) {
+        LibraryFoldersDialog(
+            books = folderBooks,
+            onClose = { showFolders = false },
+            onRead = onReadBookClick
+        )
+    }
+
     Scaffold(
         topBar = {
             if (uiState.isSelectionMode) {
@@ -188,6 +198,9 @@ fun LibraryScreen(
                                 }
                             }
                             else -> {
+                                IconButton(onClick = { showFolders = true }) {
+                                    Icon(LibraryFolderIcon, contentDescription = localize("Thư mục tủ sách"))
+                                }
                                 IconButton(onClick = { showImportSourceSheet = true }) {
                                     Icon(Icons.Default.Add, contentDescription = localize("Thêm tài liệu"))
                                 }
@@ -326,6 +339,7 @@ fun LibraryScreen(
                 LibraryTab.ALL, LibraryTab.INBOX -> {
                     // Search Bar
                     TextField(
+                        textStyle = com.nocap.app.core.designsystem.languageInputTextStyle(uiState.searchQuery),
                         value = uiState.searchQuery,
                         onValueChange = viewModel::onSearchQueryChange,
                         placeholder = { Text("Tìm tên, tác giả, thẻ, bộ sưu tập...") },
@@ -888,6 +902,7 @@ fun LibraryScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         TextField(
+                            textStyle = com.nocap.app.core.designsystem.languageInputTextStyle(quickTagName),
                             value = quickTagName,
                             onValueChange = { quickTagName = it },
                             placeholder = { Text("Tạo thẻ mới...") },
@@ -997,6 +1012,7 @@ fun LibraryScreen(
                     Column {
                         Text("Tiêu đề hiển thị:", style = MaterialTheme.typography.labelMedium)
                         TextField(
+                            textStyle = com.nocap.app.core.designsystem.languageInputTextStyle(titleInput),
                             value = titleInput,
                             onValueChange = { titleInput = it },
                             singleLine = true,
@@ -1027,6 +1043,7 @@ fun LibraryScreen(
                     Column {
                         Text("Tác giả hiển thị:", style = MaterialTheme.typography.labelMedium)
                         TextField(
+                            textStyle = com.nocap.app.core.designsystem.languageInputTextStyle(authorInput),
                             value = authorInput,
                             onValueChange = { authorInput = it },
                             singleLine = true,
@@ -1235,6 +1252,7 @@ fun LibraryScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Nhập tên thẻ (tự động chuẩn hóa chữ thường):")
                     TextField(
+                        textStyle = com.nocap.app.core.designsystem.languageInputTextStyle(newTagName),
                         value = newTagName,
                         onValueChange = { newTagName = it },
                         placeholder = { Text("vd: kinh-te, triet-hoc") },
@@ -1271,6 +1289,7 @@ fun LibraryScreen(
             title = { Text("Đổi tên thẻ") },
             text = {
                 TextField(
+                    textStyle = com.nocap.app.core.designsystem.languageInputTextStyle(renameTagName),
                     value = renameTagName,
                     onValueChange = { renameTagName = it },
                     singleLine = true,
@@ -1336,6 +1355,7 @@ fun LibraryScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Nhập tên bộ sưu tập:")
                     TextField(
+                        textStyle = com.nocap.app.core.designsystem.languageInputTextStyle(newCollectionName),
                         value = newCollectionName,
                         onValueChange = { newCollectionName = it },
                         placeholder = { Text("Tên bộ sưu tập") },
@@ -1372,6 +1392,7 @@ fun LibraryScreen(
             title = { Text("Đổi tên bộ sưu tập") },
             text = {
                 TextField(
+                    textStyle = com.nocap.app.core.designsystem.languageInputTextStyle(renameCollectionName),
                     value = renameCollectionName,
                     onValueChange = { renameCollectionName = it },
                     singleLine = true,
@@ -1555,6 +1576,7 @@ fun LibraryScreen(
                         style = MaterialTheme.typography.bodyMedium
                     )
                     TextField(
+                        textStyle = com.nocap.app.core.designsystem.languageInputTextStyle(inputUrl),
                         value = inputUrl,
                         onValueChange = {
                             inputUrl = it

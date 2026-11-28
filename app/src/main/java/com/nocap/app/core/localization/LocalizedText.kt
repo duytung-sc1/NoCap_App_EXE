@@ -2,6 +2,7 @@ package com.nocap.app.core.localization
 
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text as MaterialText
+import com.nocap.app.core.designsystem.languageFontFamily
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -44,9 +45,11 @@ fun Text(
     onTextLayout: ((TextLayoutResult) -> Unit)? = null,
     style: TextStyle = LocalTextStyle.current
 ): Unit {
+    val translated = localize(text)
+    val language = LocalConfiguration.current.locales[0].toLanguageTag()
     MaterialText(
-        text = localize(text), modifier = modifier, color = color, fontSize = fontSize,
-        fontStyle = fontStyle, fontWeight = fontWeight, fontFamily = fontFamily,
+        text = translated, modifier = modifier, color = color, fontSize = fontSize,
+        fontStyle = fontStyle, fontWeight = fontWeight, fontFamily = languageFontFamily(translated, language),
         letterSpacing = letterSpacing, textDecoration = textDecoration, textAlign = textAlign,
         lineHeight = lineHeight, overflow = overflow, softWrap = softWrap, maxLines = maxLines,
         minLines = minLines, onTextLayout = onTextLayout, style = style
@@ -73,9 +76,12 @@ fun Text(
     onTextLayout: ((TextLayoutResult) -> Unit)? = null,
     style: TextStyle = LocalTextStyle.current
 ): Unit {
+    val language = LocalConfiguration.current.locales[0].toLanguageTag()
     MaterialText(
-        text = text, modifier = modifier, color = color, fontSize = fontSize,
-        fontStyle = fontStyle, fontWeight = fontWeight, fontFamily = fontFamily,
+        text = AnnotatedString.Builder(text).apply {
+            addStyle(androidx.compose.ui.text.SpanStyle(fontFamily = languageFontFamily(text.text, language)), 0, text.length)
+        }.toAnnotatedString(), modifier = modifier, color = color, fontSize = fontSize,
+        fontStyle = fontStyle, fontWeight = fontWeight, fontFamily = languageFontFamily(text.text, language),
         letterSpacing = letterSpacing, textDecoration = textDecoration, textAlign = textAlign,
         lineHeight = lineHeight, overflow = overflow, softWrap = softWrap, maxLines = maxLines,
         minLines = minLines, onTextLayout = onTextLayout ?: {}, style = style

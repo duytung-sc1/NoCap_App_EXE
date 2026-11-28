@@ -59,6 +59,7 @@ fun GlobalAnnotationsScreen(
         ) {
             // Search field
             OutlinedTextField(
+                textStyle = com.nocap.app.core.designsystem.languageInputTextStyle(uiState.searchQuery),
                 value = uiState.searchQuery,
                 onValueChange = { viewModel.onSearchQueryChange(it) },
                 placeholder = { Text("Lọc trong ghi chú...", fontSize = 14.sp) },

@@ -345,6 +345,7 @@ fun TextDocumentReader(
             )
         } else {
             val doc = document!!
+            val contentLanguage = remember(doc) { com.nocap.app.data.reader.textDocumentFontLanguage(doc) }
 
             val density = LocalDensity.current
             var controlBarHeight by remember { mutableStateOf(112.dp) }
@@ -397,6 +398,7 @@ fun TextDocumentReader(
                     ) {
                         RenderBlock(
                             block = block,
+                            contentLanguage = contentLanguage,
                             preferences = preferences,
                             textColor = textColor,
                             searchHighlight = if (searchQuery.isNotBlank()) searchQuery else null,
@@ -517,6 +519,7 @@ fun TextDocumentReader(
                     Column(modifier = Modifier.padding(12.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             TextField(
+                                textStyle = com.nocap.app.core.designsystem.languageInputTextStyle(searchQuery),
                                 value = searchQuery,
                                 onValueChange = { q ->
                                     searchQuery = q
@@ -663,23 +666,7 @@ fun TextDocumentReader(
                         )
 
                         Text("Phông chữ", style = MaterialTheme.typography.bodyMedium)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(
-                                selected = preferences.fontFamily == ReaderFontFamily.SYSTEM_DEFAULT,
-                                onClick = { scope.launch { preferencesStore.updateFontFamily(ReaderFontFamily.SYSTEM_DEFAULT) } },
-                                label = { Text("Mặc định") }
-                            )
-                            FilterChip(
-                                selected = preferences.fontFamily == ReaderFontFamily.SERIF,
-                                onClick = { scope.launch { preferencesStore.updateFontFamily(ReaderFontFamily.SERIF) } },
-                                label = { Text("Có chân") }
-                            )
-                            FilterChip(
-                                selected = preferences.fontFamily == ReaderFontFamily.SANS_SERIF,
-                                onClick = { scope.launch { preferencesStore.updateFontFamily(ReaderFontFamily.SANS_SERIF) } },
-                                label = { Text("Không chân") }
-                            )
-                        }
+                        Text("Tiếng Việt: Be Vietnam Pro · English: Plus Jakarta Sans", style = MaterialTheme.typography.bodySmall)
 
                         Text("Căn lề", style = MaterialTheme.typography.bodyMedium)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -721,6 +708,7 @@ fun TextDocumentReader(
                             Text("Chọn màu:", style = MaterialTheme.typography.labelMedium)
                             ColorPickerRow(selectedColor = selectedColor, onColorSelected = { selectedColor = it })
                             TextField(
+                                textStyle = com.nocap.app.core.designsystem.languageInputTextStyle(noteText),
                                 value = noteText,
                                 onValueChange = { noteText = it },
                                 placeholder = { Text("Thêm ghi chú (tùy chọn)...") },
@@ -804,6 +792,7 @@ private fun ThemeChip(label: String, targetTheme: ReaderTheme, isSelected: Boole
 @Composable
 private fun RenderBlock(
     block: TextDocumentBlock,
+    contentLanguage: String,
     preferences: ReaderPreferences,
     textColor: Color,
     searchHighlight: String?,
@@ -813,7 +802,7 @@ private fun RenderBlock(
     onSelection: (Int, Int, String) -> Unit
 ) {
     val fontSizeSp = 16f * preferences.fontSizeMultiplier
-    val fontFamily = preferences.fontFamily.toComposeFontFamily()
+
     val textAlign = when (preferences.textAlignment) {
         ReaderTextAlignment.START -> TextAlign.Start
         ReaderTextAlignment.JUSTIFY -> TextAlign.Justify
@@ -828,14 +817,14 @@ private fun RenderBlock(
         modifier: Modifier = Modifier,
         alignment: TextAlign = textAlign
     ) {
-        val annotated = remember(spans, color, searchHighlight, highlights) {
-            buildSpannedText(spans, color, searchHighlight, highlights)
+        val annotated = remember(spans, color, searchHighlight, highlights, contentLanguage) {
+            buildSpannedText(spans, color, searchHighlight, highlights, contentLanguage)
         }
         InteractiveReaderText(
             text = annotated,
             fontSizeSp = sizeSp,
             lineHeightSp = sizeSp * preferences.lineHeightMultiplier,
-            fontFamily = fontFamily,
+            fontFamily = com.nocap.app.core.designsystem.languageFontFamily(annotated.text, contentLanguage),
             fontWeight = weight,
             fontStyle = style,
             textAlign = alignment,
@@ -906,10 +895,10 @@ private fun RenderBlock(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 InteractiveReaderText(
-                    text = buildSpannedText(listOf(TextSpan(block.code, isCode = true)), textColor, searchHighlight, highlights),
+                    text = buildSpannedText(listOf(TextSpan(block.code, isCode = true)), textColor, searchHighlight, highlights, contentLanguage),
                     fontSizeSp = fontSizeSp * 0.9f,
                     lineHeightSp = fontSizeSp * preferences.lineHeightMultiplier,
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = com.nocap.app.core.designsystem.languageFontFamily(block.code, contentLanguage),
                     fontWeight = null,
                     fontStyle = null,
                     textAlign = TextAlign.Start,
@@ -938,7 +927,7 @@ private fun RenderBlock(
                             Text(
                                 text = cell,
                                 fontSize = (fontSizeSp * 0.95f).sp,
-                                fontFamily = fontFamily,
+                                fontFamily = com.nocap.app.core.designsystem.languageFontFamily(cell, contentLanguage),
                                 textAlign = textAlign,
                                 color = textColor,
                                 modifier = Modifier.width(120.dp)
@@ -970,11 +959,6 @@ private fun RenderBlock(
     }
 }
 
-private fun ReaderFontFamily.toComposeFontFamily(): FontFamily = when (this) {
-    ReaderFontFamily.SERIF, ReaderFontFamily.LORA -> FontFamily.Serif
-    ReaderFontFamily.SANS_SERIF, ReaderFontFamily.ROBOTO -> FontFamily.SansSerif
-    ReaderFontFamily.SYSTEM_DEFAULT, ReaderFontFamily.CUSTOM -> FontFamily.Default
-}
 
 internal fun resolveExternalLink(url: String, baseUrl: String?): String? {
     val trimmed = url.trim()
@@ -1049,7 +1033,8 @@ private fun buildSpannedText(
     spans: List<TextSpan>,
     defaultColor: Color,
     searchHighlight: String?,
-    highlights: List<HighlightEntity>
+    highlights: List<HighlightEntity>,
+    contentLanguage: String
 ) = buildAnnotatedString {
     val plainText = spans.joinToString(separator = "") { it.text }
     for (span in spans) {
@@ -1062,7 +1047,7 @@ private fun buildSpannedText(
                 span.isUnderline -> TextDecoration.Underline
                 else -> null
             },
-            fontFamily = if (span.isCode) FontFamily.Monospace else null,
+            fontFamily = com.nocap.app.core.designsystem.languageFontFamily(span.text, contentLanguage),
             color = if (span.linkUrl != null) Color(0xFF1E88E5) else defaultColor
         )
         withStyle(spanStyle) { append(span.text) }

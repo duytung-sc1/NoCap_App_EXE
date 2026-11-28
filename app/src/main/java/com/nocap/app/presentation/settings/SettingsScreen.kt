@@ -959,29 +959,7 @@ fun SettingsScreen(
                         fontWeight = FontWeight.SemiBold
                     )
                     Spacer(modifier = Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        FilterChip(
-                            selected = preferences.fontFamily == ReaderFontFamily.SYSTEM_DEFAULT,
-                            onClick = { viewModel.updateFontFamily(ReaderFontFamily.SYSTEM_DEFAULT) },
-                            label = { Text("Mặc định") },
-                            modifier = Modifier.heightIn(min = 48.dp)
-                        )
-                        FilterChip(
-                            selected = preferences.fontFamily == ReaderFontFamily.SERIF,
-                            onClick = { viewModel.updateFontFamily(ReaderFontFamily.SERIF) },
-                            label = { Text("Có chân", fontFamily = FontFamily.Serif) },
-                            modifier = Modifier.heightIn(min = 48.dp)
-                        )
-                        FilterChip(
-                            selected = preferences.fontFamily == ReaderFontFamily.SANS_SERIF,
-                            onClick = { viewModel.updateFontFamily(ReaderFontFamily.SANS_SERIF) },
-                            label = { Text("Không chân", fontFamily = FontFamily.SansSerif) },
-                            modifier = Modifier.heightIn(min = 48.dp)
-                        )
-                    }
+                    Text("Tiếng Việt: Be Vietnam Pro · English: Plus Jakarta Sans", style = MaterialTheme.typography.bodyMedium)
 
                     Spacer(modifier = Modifier.height(16.dp))
                     HorizontalDivider()

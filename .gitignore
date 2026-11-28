@@ -3,6 +3,7 @@
 /.kotlin/
 /local.properties
 /keystore.properties
+/play-keystore.properties
 /.idea
 .DS_Store
 /build

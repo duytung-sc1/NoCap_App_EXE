@@ -18,6 +18,7 @@ import com.nocap.app.data.auth.GoogleSignInHelper
 import com.nocap.app.data.auth.LocalDeviceRepository
 import com.nocap.app.data.cloud.CloudBackupRepository
 import com.nocap.app.data.cloud.CloudBackupSnapshot
+import com.nocap.app.data.cloud.CloudLibraryBackup
 import com.nocap.app.domain.model.AuthState
 import com.nocap.app.domain.model.AuthUser
 import com.nocap.app.domain.model.UserProfile
@@ -29,8 +30,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 
 class SettingsViewModel(
     private val preferencesDataStore: ReaderPreferencesDataStore,
@@ -38,7 +42,7 @@ class SettingsViewModel(
     private val accountRepository: AccountRepository,
     private val deviceRepository: DeviceRepository,
     private val googleSignInHelper: GoogleSignInHelper = GoogleSignInHelper(),
-    private val cloudBackup: CloudBackupRepository? = null
+    private val cloudBackup: CloudLibraryBackup? = null
 ) : ViewModel() {
 
     val preferences: StateFlow<ReaderPreferences> = preferencesDataStore.readerPreferences
@@ -53,41 +57,64 @@ class SettingsViewModel(
     val cloudMessage = MutableStateFlow<String?>(null)
     private val _snapshots = MutableStateFlow<List<CloudBackupSnapshot>>(emptyList())
     val snapshots: StateFlow<List<CloudBackupSnapshot>> = _snapshots.asStateFlow()
+    private var profileRequestId = 0L
+    private var snapshotRequestId = 0L
+    private var cloudRequestId = 0L
+    private var cloudJob: Job? = null
 
-    fun backupLibrary() = runCloud("Đang chuẩn bị và tải bản sao lưu…") { repo ->
-        val res = repo.backup()
-        if (res.isSuccess) loadSnapshots()
-        res
+    private fun activeUserId(): String? = when (val state = authState.value) {
+        is AuthState.Authenticated -> state.user.uid
+        is AuthState.RequiresEmailVerification -> state.user.uid
+        else -> null
     }
-    fun restoreLibrary(snapshotId: String? = null) = runCloud("Đang tải và kiểm tra bản sao lưu…") { repo ->
-        val res = repo.restore(snapshotId)
-        if (res.isSuccess) loadSnapshots()
-        res
+
+    fun backupLibrary() = runCloud("Đang chuẩn bị và tải bản sao lưu…") { repo, profile ->
+        repo.backup(profile)
     }
-    fun deleteCloudBackup(snapshotId: String? = null) = runCloud("Đang xóa bản sao lưu…") { repo ->
-        val res = repo.deleteBackup(snapshotId)
-        if (res.isSuccess) loadSnapshots()
-        res
+    fun restoreLibrary(snapshotId: String? = null) = runCloud("Đang tải và kiểm tra bản sao lưu…") { repo, profile ->
+        repo.restore(profile, snapshotId)
+    }
+    fun deleteCloudBackup(snapshotId: String? = null) = runCloud("Đang xóa bản sao lưu…") { repo, profile ->
+        repo.deleteBackup(profile, snapshotId)
     }
 
     fun loadSnapshots() {
         val repository = cloudBackup ?: return
+        val owner = activeUserId() ?: return
+        val requestId = ++snapshotRequestId
         viewModelScope.launch {
-            val result = repository.listBackups()
+            if (activeUserId() != owner || snapshotRequestId != requestId) return@launch
+            val result = repository.listBackups("ACCOUNT:$owner")
+            if (activeUserId() != owner || snapshotRequestId != requestId) return@launch
             result.onSuccess { list ->
                 _snapshots.value = list
             }
         }
     }
 
-    private fun runCloud(pendingMessage: String, action: suspend (CloudBackupRepository) -> Result<String>) {
+    private fun runCloud(pendingMessage: String, action: suspend (CloudLibraryBackup, String) -> Result<String>) {
         if (cloudBusy.value) return
         val repository = cloudBackup ?: return
+        val owner = activeUserId() ?: return
+        val requestId = ++cloudRequestId
         cloudBusy.value = true
         cloudMessage.value = pendingMessage
-        viewModelScope.launch {
-            try { val result = action(repository); cloudMessage.value = result.getOrElse { it.localizedMessage ?: "Thao tác thất bại" } }
-            finally { cloudBusy.value = false }
+        cloudJob = viewModelScope.launch {
+            try {
+                if (activeUserId() != owner || cloudRequestId != requestId) return@launch
+                val result = action(repository, "ACCOUNT:$owner")
+                if (activeUserId() != owner || cloudRequestId != requestId) return@launch
+                cloudMessage.value = result.getOrElse { it.localizedMessage ?: "Thao tác thất bại" }
+                if (result.isSuccess) loadSnapshots()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if (activeUserId() == owner && cloudRequestId == requestId) {
+                    cloudMessage.value = error.localizedMessage ?: "Thao tác thất bại"
+                }
+            } finally {
+                if (activeUserId() == owner && cloudRequestId == requestId) cloudBusy.value = false
+            }
         }
     }
 
@@ -111,7 +138,25 @@ class SettingsViewModel(
 
     init {
         viewModelScope.launch {
-            authRepository.authState.collect { state ->
+            var previousOwner = activeUserId()
+            authRepository.authState.collectLatest { state ->
+                val owner = activeUserId()
+                if (previousOwner != owner) {
+                    previousOwner = owner
+                    cloudRequestId++
+                    cloudJob?.cancel()
+                    cloudBusy.value = false
+                    cloudMessage.value = null
+                    _authUiState.value = AuthUiState()
+                    showEditProfileDialog.value = false
+                    showDeleteAccountDialog.value = false
+                }
+                profileRequestId++
+                snapshotRequestId++
+                if (_userProfile.value?.id != activeUserId()) {
+                    _userProfile.value = null
+                    _snapshots.value = emptyList()
+                }
                 if (state is AuthState.Authenticated) {
                     syncWithBackendAfterAuth(state.user)
                     loadSnapshots()
@@ -124,8 +169,12 @@ class SettingsViewModel(
     }
 
     suspend fun syncWithBackendAfterAuth(user: AuthUser) {
+        if (activeUserId() != user.uid) return
+        val requestId = ++profileRequestId
         val profileResult = accountRepository.getProfile()
+        if (activeUserId() != user.uid || profileRequestId != requestId) return
         profileResult.onSuccess { profile ->
+            if (profile.id != user.uid) return
             _userProfile.value = profile
             _authUiState.value = _authUiState.value.copy(
                 isServerUnavailable = false,
@@ -148,7 +197,7 @@ class SettingsViewModel(
             if (currentAuth is AuthState.Authenticated) {
                 _authUiState.value = _authUiState.value.copy(isLoading = true)
                 syncWithBackendAfterAuth(currentAuth.user)
-                _authUiState.value = _authUiState.value.copy(isLoading = false)
+                if (activeUserId() == currentAuth.user.uid) _authUiState.value = _authUiState.value.copy(isLoading = false)
             }
         }
     }
@@ -225,8 +274,8 @@ class SettingsViewModel(
             _authUiState.value = AuthUiState(errorMessage = "Mật khẩu xác nhận không khớp")
             return
         }
-        if (pass.length < 12) {
-            _authUiState.value = AuthUiState(errorMessage = "Mật khẩu phải có ít nhất 12 ký tự")
+        if (pass.length < 8) {
+            _authUiState.value = AuthUiState(errorMessage = "Mật khẩu phải có ít nhất 8 ký tự")
             return
         }
 
@@ -272,15 +321,19 @@ class SettingsViewModel(
     }
 
     fun sendEmailVerification() {
+        val owner = activeUserId() ?: return
         viewModelScope.launch {
+            if (activeUserId() != owner) return@launch
             _authUiState.value = AuthUiState(isLoading = true)
-            authRepository.sendEmailVerification()
+            authRepository.sendEmailVerification(expectedUserId = owner)
                 .onSuccess {
+                    if (activeUserId() != owner) return@launch
                     _authUiState.value = AuthUiState(
                         successMessage = "Đã gửi lại email xác thực. Vui lòng kiểm tra hộp thư!"
                     )
                 }
                 .onFailure { err ->
+                    if (activeUserId() != owner) return@launch
                     _authUiState.value = AuthUiState(
                         errorMessage = err.localizedMessage ?: "Không thể gửi email xác thực"
                     )
@@ -289,16 +342,20 @@ class SettingsViewModel(
     }
 
     fun reloadVerification() {
+        val owner = activeUserId() ?: return
         viewModelScope.launch {
+            if (activeUserId() != owner) return@launch
             _authUiState.value = AuthUiState(isLoading = true)
-            authRepository.reloadUser()
+            authRepository.reloadUser(expectedUserId = owner)
                 .onSuccess { newState ->
+                    if (activeUserId() != owner) return@launch
                     _authUiState.value = AuthUiState()
-                    if (newState is AuthState.Authenticated) {
+                    if (newState is AuthState.Authenticated && newState.user.uid == owner) {
                         syncWithBackendAfterAuth(newState.user)
                     }
                 }
                 .onFailure { err ->
+                    if (activeUserId() != owner) return@launch
                     _authUiState.value = AuthUiState(
                         errorMessage = err.localizedMessage ?: "Không thể làm mới trạng thái"
                     )
@@ -324,18 +381,25 @@ class SettingsViewModel(
     }
 
     fun updateDisplayName(name: String) {
+        val owner = activeUserId() ?: return
         viewModelScope.launch {
+            if (activeUserId() != owner) return@launch
             _authUiState.value = AuthUiState(isLoading = true)
             // Primary source of truth: backend UserProfile
-            accountRepository.updateProfile(displayName = name)
+            accountRepository.updateProfile(displayName = name, expectedUserId = owner)
                 .onSuccess { updatedProfile ->
+                    if (activeUserId() != owner || updatedProfile.id != owner) return@launch
+                    profileRequestId++
                     _userProfile.value = updatedProfile
-                    // Refresh the cached authentication profile
-                    authRepository.updateProfile(displayName = name)
+                    // The backend update already succeeded. Refresh auth with a read,
+                    // never replay the edit against a possibly switched account.
+                    authRepository.reloadUser(expectedUserId = owner)
+                    if (activeUserId() != owner) return@launch
                     _authUiState.value = AuthUiState()
                     showEditProfileDialog.value = false
                 }
                 .onFailure { err ->
+                    if (activeUserId() != owner) return@launch
                     _authUiState.value = AuthUiState(
                         errorMessage = err.localizedMessage ?: "Không thể cập nhật tên hiển thị trên máy chủ"
                     )
@@ -344,19 +408,33 @@ class SettingsViewModel(
     }
 
     fun signOut() {
+        val owner = activeUserId() ?: return
         viewModelScope.launch {
-            runCatching { deviceRepository.unregisterDevice() }
-            authRepository.signOut()
-            _userProfile.value = null
-            _authUiState.value = AuthUiState()
+            if (activeUserId() != owner) return@launch
+            try {
+                try { deviceRepository.unregisterDevice(expectedUserId = owner) }
+                catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: Exception) { /* Network cleanup must not prevent local logout. */ }
+                if (activeUserId() != owner) return@launch
+                authRepository.signOut(expectedUserId = owner)
+                if (activeUserId() != null) return@launch
+                _userProfile.value = null
+                _authUiState.value = AuthUiState()
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: Exception) {
+                if (activeUserId() == owner) _authUiState.value = AuthUiState(errorMessage = error.localizedMessage ?: "Đăng xuất thất bại")
+            }
         }
     }
 
     fun deleteAccount() {
+        val owner = activeUserId() ?: return
         viewModelScope.launch {
+            if (activeUserId() != owner) return@launch
             _authUiState.value = AuthUiState(isLoading = true)
 
-            val result = authRepository.deleteAccount()
+            val result = authRepository.deleteAccount(expectedUserId = owner)
+            if (activeUserId() != null && activeUserId() != owner) return@launch
             if (result.isFailure) {
                 _authUiState.value = AuthUiState(errorMessage = result.exceptionOrNull()?.localizedMessage ?: "Không thể xóa tài khoản")
                 return@launch

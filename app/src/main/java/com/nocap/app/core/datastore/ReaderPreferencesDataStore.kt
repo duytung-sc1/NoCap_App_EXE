@@ -40,8 +40,6 @@ class ReaderPreferencesDataStore(private val context: Context) {
         val appColorPalette = preferences[KEY_APP_COLOR_PALETTE]
             ?.let { runCatching { AppColorPalette.valueOf(it) }.getOrNull() }
             ?: AppColorPalette.NOCAP_NAVY
-        val fontFamily = preferences[KEY_FONT_FAMILY]?.let { runCatching { ReaderFontFamily.valueOf(it) }.getOrNull() } ?: ReaderFontFamily.SYSTEM_DEFAULT
-        val customFontName = preferences[KEY_CUSTOM_FONT_NAME]
         val fontSize = preferences[KEY_FONT_SIZE] ?: 1.0f
         val lineHeight = preferences[KEY_LINE_HEIGHT] ?: 1.4f
         val alignment = preferences[KEY_TEXT_ALIGNMENT]?.let { runCatching { ReaderTextAlignment.valueOf(it) }.getOrNull() } ?: ReaderTextAlignment.JUSTIFY
@@ -59,8 +57,8 @@ class ReaderPreferencesDataStore(private val context: Context) {
         ReaderPreferences(
             theme = theme,
             appColorPalette = appColorPalette,
-            fontFamily = fontFamily,
-            customFontName = customFontName,
+            fontFamily = ReaderFontFamily.SANS_SERIF,
+            customFontName = null,
             fontSizeMultiplier = fontSize,
             lineHeightMultiplier = lineHeight,
             textAlignment = alignment,
@@ -87,12 +85,8 @@ class ReaderPreferencesDataStore(private val context: Context) {
 
     suspend fun updateFontFamily(fontFamily: ReaderFontFamily, customFontName: String? = null) {
         context.dataStore.edit {
-            it[KEY_FONT_FAMILY] = fontFamily.name
-            if (customFontName != null) {
-                it[KEY_CUSTOM_FONT_NAME] = customFontName
-            } else {
-                it.remove(KEY_CUSTOM_FONT_NAME)
-            }
+            it[KEY_FONT_FAMILY] = ReaderFontFamily.SANS_SERIF.name
+            it.remove(KEY_CUSTOM_FONT_NAME)
         }
     }
 

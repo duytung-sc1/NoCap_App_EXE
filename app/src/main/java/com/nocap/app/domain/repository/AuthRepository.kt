@@ -9,11 +9,11 @@ interface AuthRepository {
     suspend fun registerWithEmail(email: String, password: String): Result<AuthUser>
     suspend fun loginWithEmail(email: String, password: String): Result<AuthUser>
     suspend fun signInWithGoogle(idToken: String): Result<AuthUser>
-    suspend fun sendEmailVerification(): Result<Unit>
-    suspend fun reloadUser(): Result<AuthState>
+    suspend fun sendEmailVerification(expectedUserId: String? = null): Result<Unit>
+    suspend fun reloadUser(expectedUserId: String? = null): Result<AuthState>
     suspend fun sendPasswordReset(email: String): Result<Unit>
     suspend fun updateProfile(displayName: String?, photoUrl: String? = null): Result<Unit>
-    suspend fun signOut()
-    suspend fun deleteAccount(): Result<Unit>
+    suspend fun signOut(expectedUserId: String? = null)
+    suspend fun deleteAccount(expectedUserId: String? = null): Result<Unit>
     fun continueAsGuest()
 }
